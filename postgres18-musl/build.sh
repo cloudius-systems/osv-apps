@@ -37,13 +37,13 @@ if [ ! -f "$SRC/configure" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 2. OSv deviation: neuter two host-environment checks.
+# 2. OSv deviation: neuter PostgreSQL's refusal to run as root.
 #
 #    OSv runs the unikernel application as uid 0 (there is no unprivileged user
-#    to drop to) and its filesystems do not report Unix-style directory perms,
-#    so PostgreSQL's two startup safety checks reject a perfectly valid OSv
-#    environment.  We disable exactly those two checks and nothing else.  Both
-#    edits are idempotent (skipped if already applied).
+#    to drop to), so check_root() rejects a perfectly valid OSv environment.  We
+#    disable exactly that check and nothing else.  The edit is idempotent
+#    (skipped if already applied).  The data directory's mode check needs no
+#    patch: seed_copy creates /data's directories with mode 0700.
 # ---------------------------------------------------------------------------
 python3 - "$SRC" <<'PY'
 import sys, io
@@ -61,17 +61,6 @@ if repl not in s:
 else:
     print("main.c check_root already patched")
 
-# 2b. checkDataDir() perm check in miscinit.c -- OSv fs modes are not Unix-y.
-p = src + "/src/backend/utils/init/miscinit.c"
-s = io.open(p).read()
-needle = "\tif (stat_buf.st_mode & PG_MODE_MASK_GROUP)\n"
-repl   = "\t/* OSv: filesystem modes are not Unix-y; suppress the perms check. */\n\tif (0 && (stat_buf.st_mode & PG_MODE_MASK_GROUP))\n"
-if repl not in s:
-    assert s.count(needle) == 1, ("miscinit.c checkDataDir: matches=%d" % s.count(needle))
-    io.open(p, "w").write(s.replace(needle, repl))
-    print("patched miscinit.c checkDataDir")
-else:
-    print("miscinit.c checkDataDir already patched")
 PY
 
 # ---------------------------------------------------------------------------

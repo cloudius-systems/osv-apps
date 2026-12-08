@@ -62,6 +62,15 @@ static int copy_tree(const char *src, const char *dst)
 			perror(dst);
 			return -1;
 		}
+		/*
+		 * And a ramfs ignores the mode mkdir() asks for, while the
+		 * postmaster refuses a data directory with group or other
+		 * permission bits, so set the mode explicitly.
+		 */
+		if (chmod(dst, 0700) < 0) {
+			perror(dst);
+			return -1;
+		}
 		DIR *d = opendir(src);
 		if (!d) { perror(src); return -1; }
 		struct dirent *e;

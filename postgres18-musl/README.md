@@ -227,12 +227,11 @@ PostgreSQL's on-disk format or SQL behavior.
 | `-DWAIT_USE_SELF_PIPE` | OSv's epoll/signalfd latch path is incomplete; use PostgreSQL's portable self-pipe latch | OSv latch path is complete |
 | `LDFLAGS_EX=-pie` | OSv runs applications as PIEs | n/a (intrinsic to OSv) |
 
-**Source neuters** (`build.sh`, step 2 -- two one-line `if (0 && ...)` guards):
+**Source neuter** (`build.sh`, step 2 -- one one-line `if (0 && ...)` guard):
 
 | Deviation | Why | Erase when |
 |---|---|---|
 | `check_root()` in `main.c` | OSv runs the app as uid 0; there is no unprivileged user to drop to | OSv models an unprivileged user |
-| `checkDataDir()` perms in `miscinit.c` | OSv filesystems do not report Unix-style directory modes | OSv fs reports Unix modes |
 
 **Cluster config** (`build.sh`, step 5, baked into `postgresql.conf`/`pg_hba.conf`):
 
