@@ -1,3 +1,4 @@
-{file, hosts, "/etc/hosts"}.
-{resolv_conf, "/etc/default/erlang/resolv.conf"}.
+%% Resolve names from the hosts file, then DNS, without the native resolver:
+%% Erlang runs that resolver (inet_gethost) as a port program, which OSv
+%% cannot start yet (see README.md).
 {lookup, [file, dns]}.

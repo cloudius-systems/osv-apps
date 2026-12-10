@@ -1,35 +1,27 @@
-.PHONY: all
+#
+# Copyright (C) 2026 Greg Burd
+#
+# This work is open source software, licensed under the terms of the
+# BSD license as described in the LICENSE file in the top-level directory.
+#
+.PHONY: module tests clean
 
-OTP_VERSION=18.0
-ERTS_VERSION=7.0
+# Erlang/OTP built against musl (see build.sh), installed under ROOTFS.
+module: ROOTFS/erts-version usr.manifest
 
-all: install erlang.so
-module: install erlang.so
+ROOTFS/erts-version: build.sh smoke/osv_smoke.erl
+	./build.sh
 
-otp_src_$(OTP_VERSION).tar.gz:
-	wget -c -O "$@.temp" "http://www.erlang.org/download/otp_src_$(OTP_VERSION).tar.gz"
-	mv "$@.temp" "$@"
+# The released OTP test suites, for the erlang-otp-tests app.
+tests: build.sh smoke/osv_smoke.erl
+	./build.sh tests
 
-otp_src_$(OTP_VERSION): otp_src_$(OTP_VERSION).tar.gz
-	tar xvf "$<"
-	touch otp_src_$(OTP_VERSION)/lib/os_mon/c_src/disksup.c
-	cd otp_src_$(OTP_VERSION); patch -b -p0 < ../os_mon.patch
-	cd otp_src_$(OTP_VERSION); patch -b -p0 < ../epmd.patch
-
-configure: otp_src_$(OTP_VERSION)
-	cd otp_src_$(OTP_VERSION); export ERL_TOP=$(CURDIR)/otp_src_$(OTP_VERSION) CFLAGS=-fpie LDFLAGS="-pie -rdynamic"; ./configure -prefix=/usr --libdir=/usr/lib64 --disable-hipe --without-hipe --without-odbc --enable-builtin-zlib --with-termcap=ncurses --without-wx --without-erl_interface --without-javac --without-jinterface --with-ssl=$(CURDIR)/../../external/x64/misc.bin/usr
-
-compile: configure
-	mkdir -p ROOTFS
-	cd otp_src_$(OTP_VERSION); export ERL_TOP=$(CURDIR)/otp_src_$(OTP_VERSION); $(MAKE)
-
-install: compile
-	cd otp_src_$(OTP_VERSION); export ERL_TOP=$(CURDIR)/otp_src_$(OTP_VERSION) DESTDIR=$(CURDIR)/ROOTFS; make install
-
-erlang.so: erlang.c
-	$(CC) -shared -rdynamic -fPIC -o erlang.so -std=gnu99 -DERTS_VERSION=$(ERTS_VERSION) erlang.c
+usr.manifest: ROOTFS/erts-version
+	echo '/usr/lib/erlang/**: $${MODULE_DIR}/ROOTFS/usr/lib/erlang/**' > $@
+	echo '/usr/lib/ossl-modules/**: $${MODULE_DIR}/ROOTFS/usr/lib/ossl-modules/**' >> $@
+	echo '/usr/lib/libcrypto.so.3: $${MODULE_DIR}/ROOTFS/usr/lib/libcrypto.so.3' >> $@
+	echo '/etc/erlang/**: $${MODULE_DIR}/default/**' >> $@
+	echo '/usr/lib/erlang-smoke/**: $${MODULE_DIR}/ROOTFS/smoke/**' >> $@
 
 clean:
-	-rm -rf ROOTFS
-	-rm -rf otp_src_$(OTP_VERSION)
-	-rm -f otp_src_$(OTP_VERSION).tar.gz otp_src_$(OTP_VERSION).tar.gz.temp erlang.so
+	rm -rf ROOTFS ROOTFS-tests otp_src_* usr.manifest *.log
