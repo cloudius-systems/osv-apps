@@ -1,26 +1,25 @@
-.PHONY: all
+#
+# Copyright (C) 2026 Greg Burd
+#
+# This work is open source software, licensed under the terms of the
+# BSD license as described in the LICENSE file in the top-level directory.
+#
+.PHONY: module clean
 
-LFE_VERSION=0.9.2
+LFE_VERSION = 2.2.2
 
-all: compile usr.manifest
-module: compile usr.manifest
+# LFE, built with the erlang app's Erlang/OTP (see build.sh), with its tests.
+module: lfe-$(LFE_VERSION)/_build/test/lib/lfe/test usr.manifest
 
-lfe-$(LFE_VERSION).tar.gz:
-	wget -O "$@.temp" "https://github.com/rvirding/lfe/archive/v$(LFE_VERSION).tar.gz"
-	mv "$@.temp" "$@"
-
-lfe-$(LFE_VERSION): lfe-$(LFE_VERSION).tar.gz
-	tar xvf "$<"
-
-compile: lfe-$(LFE_VERSION)
-	make -C lfe-$(LFE_VERESION)
+lfe-$(LFE_VERSION)/_build/test/lib/lfe/test: build.sh
+	LFE_VERSION=$(LFE_VERSION) ./build.sh
 
 usr.manifest: Makefile
-	echo '/usr/lib/lfe/ebin/**: $${MODULE_DIR}/lfe-$(LFE_VERSION)/ebin/**' > usr.manifest
-	echo '/usr/lib/lfe/src/**: $${MODULE_DIR}/lfe-$(LFE_VERSION)/src/**' >> usr.manifest
-	echo '/usr/lib/lfe/include/**: $${MODULE_DIR}/lfe-$(LFE_VERSION)/include/**' >> usr.manifest
-	echo '/etc/default/lfe/**: $${MODULE_DIR}/default/**' >> usr.manifest
+	echo '/usr/lib/lfe/**: $${MODULE_DIR}/lfe-$(LFE_VERSION)/_build/test/lib/lfe/**' > $@
+	echo '/lfe/_build/**: $${MODULE_DIR}/lfe-$(LFE_VERSION)/_build/**' >> $@
+	echo '/lfe/examples/**: $${MODULE_DIR}/lfe-$(LFE_VERSION)/examples/**' >> $@
+	echo '/lfe/bin/**: $${MODULE_DIR}/lfe-$(LFE_VERSION)/bin/**' >> $@
+	echo '/usr/lib/erlang-otp-tests/**: $${MODULE_DIR}/../erlang-otp-tests/ebin/**' >> $@
 
 clean:
-	-rm -rf lfe-$(LFE_VERSION)
-	-rm -rf lfe-$(LFE_VERSION).tar.gz lfe-$(LFE_VERSION).tar.gz.temp
+	rm -rf lfe-$(LFE_VERSION) lfe-*.tar.gz usr.manifest *.log
