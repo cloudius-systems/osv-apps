@@ -1,2 +1,5 @@
 otp_src_*
-erlang.so
+ROOTFS
+ROOTFS-tests
+usr.manifest
+*.log

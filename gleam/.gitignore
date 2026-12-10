@@ -1,0 +1,4 @@
+gleam-*
+stdlib-*
+usr.manifest
+*.log
