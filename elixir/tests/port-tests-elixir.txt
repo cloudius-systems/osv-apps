@@ -1,0 +1,35 @@
+FileTest	test copy copy with ram io_device	test/elixir/file_test.exs
+FileTest	test cp cp_r skips sockets and other special files	test/elixir/file_test.exs
+Inspect.NativeRecordTest	test basic	test/elixir/inspect_test.exs
+Kernel.CLI.CompileTest	test compiles code	test/elixir/kernel/cli_test.exs
+Kernel.CLI.CompileTest	test fails on missing patterns	test/elixir/kernel/cli_test.exs
+Kernel.CLI.CompileTest	test fails on missing write access to .beam file	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test blames exceptions	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test combining --help results in error	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test combining --short-version results in error	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test --eval smoke test	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test file smoke test	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test formats errors	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test --help smoke test	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test iex smoke test	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test invokes at_exit callbacks	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test parses paths	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test --short-version smoke test	test/elixir/kernel/cli_test.exs
+Kernel.CLI.ExecutableTest	test --version smoke test	test/elixir/kernel/cli_test.exs
+Kernel.CLI.RPCTest	test can be invoked multiple times	test/elixir/kernel/cli_test.exs
+Kernel.CLI.RPCTest	test fails on wrong arguments	test/elixir/kernel/cli_test.exs
+Kernel.CLI.RPCTest	test invokes command on remote node	test/elixir/kernel/cli_test.exs
+Kernel.CLI.RPCTest	test invokes command on remote node without host and --name after --rpc-eval	test/elixir/kernel/cli_test.exs
+Kernel.CLI.RPCTest	test properly formats errors	test/elixir/kernel/cli_test.exs
+PortTest	test info/1,2 with registered name	test/elixir/port_test.exs
+SystemTest	test argv/0	test/elixir/system_test.exs
+SystemTest	test os signals	test/elixir/system_test.exs
+SystemTest	test Unix cmd/2	test/elixir/system_test.exs
+SystemTest	test Unix cmd/3 by line	test/elixir/system_test.exs
+SystemTest	test Unix cmd/3 with absolute and relative paths	test/elixir/system_test.exs
+SystemTest	test Unix cmd/3 (with options)	test/elixir/system_test.exs
+SystemTest	test Unix shell/1	test/elixir/system_test.exs
+SystemTest	test Unix shell/1 returns when command awaits input	test/elixir/system_test.exs
+SystemTest	test Unix shell/1 with comment	test/elixir/system_test.exs
+SystemTest	test Unix shell/1 with interpolation	test/elixir/system_test.exs
+SystemTest	test Unix shell/2 (with options)	test/elixir/system_test.exs

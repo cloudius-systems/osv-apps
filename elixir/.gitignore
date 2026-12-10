@@ -1,1 +1,5 @@
 elixir-*
+ROOTFS
+ROOTFS-tests
+usr.manifest
+*.log
