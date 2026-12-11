@@ -17,12 +17,13 @@
 # Requirements on the host:
 #   * bare-metal x86_64 (Firecracker needs /dev/kvm) e.g. *.metal EC2
 #   * firecracker v1.7+ on PATH, qemu-img (for the one-time qcow2->raw convert)
-#   * an OSv postgres18-musl image built with fs=zfs (so the cluster is a real
-#     ZFS pool that survives snapshot/restore consistently); see README "Build".
+#   * an OSv postgres18-musl image built with fs=zfs and the zfs-tools module
+#     (so the cluster is a real ZFS pool that survives snapshot/restore
+#     consistently); see README "Snapshot / restore".
 #
 # Usage:
 #   fc-snapshot.sh setup                 # tap net + convert usr.img -> usr.raw
-#   fc-snapshot.sh seed                  # build single-file ZFS pool + push cluster
+#   fc-snapshot.sh seed                  # build single-file ZFS pool, copy the cluster in
 #   fc-snapshot.sh boot                  # boot to "ready", leave running (API sock)
 #   fc-snapshot.sh snapshot              # pause + Full snapshot (mem + vmstate)
 #   fc-snapshot.sh restore               # NEW fc process: load snapshot, resume
@@ -56,7 +57,7 @@ TAP=fc_tap0; TAP_IP=192.168.100.1; GUEST_IP=192.168.100.2; PGPORT=5432
 export PGCONNECT_TIMEOUT=5
 
 # --- PG paths inside the guest ---
-PGBIN=/b/.local/pg18/install/bin
+PGBIN=/usr/bin
 
 need() { command -v "$1" >/dev/null || { echo "missing: $1"; exit 1; }; }
 
@@ -86,6 +87,7 @@ do_setup() {
 do_boot() {
   [ -f "$PRISTINE" ] || { echo "no pristine pool; run 'seed' first (see README)"; exit 1; }
   cp "$PRISTINE" "$POOL"
+  sudo rm -f "$FCLOG"
   local serve="/zpool.so import -f -N pgdata ; /zfs.so set sync=disabled pgdata ; /zfs.so mount pgdata ; $PGBIN/postgres -D /data"
   # --uid=70: the postmaster refuses to run as root (see module.py).
   sudo -b python3 "$SNAPPY" boot --socket "$SOCK" --fclog "$FCLOG" \
@@ -145,29 +147,29 @@ do_measure() {
   echo "median: $(awk '{print $2}' /tmp/fc-measure.tsv|sort -n|awk '{a[NR]=$1}END{print a[int((NR+1)/2)]}')s  (cold baseline 11.75s)"
 }
 
-# seed: build the single-file ZFS pool + push a prebuilt initdb'd cluster into it
-# via cpiod, producing $PRISTINE. Needs $DATAINIT to point at an initdb'd cluster
-# directory on the host (created once with initdb on any PG18 build).
-DATAINIT="${DATAINIT:-$HOME/data-init}"
+# seed: build the single-file ZFS pool and copy the image's baked cluster
+# (/data-seed) into it with seed_copy, producing $PRISTINE.  The guest powers
+# off when the commands finish.
 do_seed() {
-  [ -d "$DATAINIT" ] || { echo "set DATAINIT to an initdb'd PG18 cluster dir"; exit 1; }
   local seedpool="$WORK/pool-seed.raw"
   rm -f "$seedpool"; truncate -s 8G "$seedpool"
   local create="/zpool.so create -f -o ashift=12 -O compression=lz4 -O atime=off -O recordsize=8k -O logbias=throughput -O primarycache=all -m /data pgdata /dev/vblk1"
-  local init="$create ; /zfs.so set sync=disabled pgdata ; /tools/cpiod.so --prefix /data/ --port 10000 ; /zpool.so export pgdata"
-  sudo pkill -9 firecracker 2>/dev/null; sleep 0.5; rm -f "$FCLOG"
+  local init="$create ; /zfs.so set sync=disabled pgdata ; /usr/bin/seed_copy /data-seed /data ; /zpool.so export pgdata"
+  sudo pkill -9 firecracker 2>/dev/null; sleep 0.5; sudo rm -f "$FCLOG"
   sudo -b python3 "$SNAPPY" boot --socket "$SOCK" --fclog "$FCLOG" \
     --append="--rootfs=zfs $init" --vcpus "${VCPUS:-8}" --mem "${GMEM:-4096}" \
     --members "$seedpool" --net --kernel "$KERNEL" --rootfs "$USRRAW" >/dev/null 2>&1
-  echo -n "waiting for cpiod"
-  for i in $(seq 1 90); do
-    grep -qa "Waiting for connection from host" "$FCLOG" 2>/dev/null && { echo " -- ready"; break; }
+  echo -n "seeding"
+  sleep 1
+  for i in $(seq 1 120); do
+    pgrep -x firecracker >/dev/null || break
     sleep 1; echo -n .
-  done; sleep 1
-  python3 "$(dirname "$0")/cpio_push.py" "$DATAINIT" "$GUEST_IP" 10000 2>&1 | sed 's/^/[push] /' | tail -2
-  sudo pkill -9 firecracker 2>/dev/null; sleep 1
+  done
+  if pgrep -x firecracker >/dev/null || grep -qaE "seed_copy: failed|cannot|Failed to load" "$FCLOG"; then
+    echo " -- FAILED"; tail -20 "$FCLOG"; sudo pkill -9 firecracker 2>/dev/null; exit 1
+  fi
   cp "$seedpool" "$PRISTINE"
-  echo "seeded pristine pool: $(du -h "$PRISTINE"|cut -f1)"
+  echo " -- seeded pristine pool: $(du -h "$PRISTINE"|cut -f1)"
 }
 
 # lifecycle: prove a PERSISTENT WARM snapshot checkpoint that survives a freeze,

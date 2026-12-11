@@ -95,7 +95,8 @@ API over a unix socket) automates the flow. It needs a bare-metal host
 # 0. Build a ZFS-rooted image so the cluster is a real ZFS pool that stays
 #    consistent across snapshot/restore (ramfs would not survive a restore
 #    as a real filesystem). fork/COW is still required for the forked backends.
-./scripts/build -j$(nproc) conf_fork=1 fs=zfs conf_zfs=openzfs image=postgres18-musl
+#    zfs-tools adds zpool.so and zfs.so, which the seed and boot steps run.
+./scripts/build -j$(nproc) conf_fork=1 fs=zfs conf_zfs=openzfs image=postgres18-musl,zfs-tools
 
 cd apps/postgres18-musl
 
@@ -103,11 +104,10 @@ cd apps/postgres18-musl
 #    rootfs to raw (Firecracker only reads RAW block devices).
 sudo ./fc-snapshot.sh setup
 
-# 2. Seed a single-file ZFS pool with an initdb'd PG18 cluster (once). Point
-#    DATAINIT at an initdb'd cluster directory on the host; the pool is created
-#    in-guest and the cluster is cpiod-pushed into /data, then exported and
-#    saved as pool-pristine.raw.
-DATAINIT=$HOME/data-init sudo -E ./fc-snapshot.sh seed
+# 2. Seed a single-file ZFS pool with the image's baked cluster (once): the
+#    pool is created in-guest, seed_copy copies /data-seed into its /data, and
+#    the exported pool is saved as pool-pristine.raw.
+sudo ./fc-snapshot.sh seed
 
 # 3. Boot to "ready", then take a Full snapshot (memory + vmstate):
 sudo ./fc-snapshot.sh boot
