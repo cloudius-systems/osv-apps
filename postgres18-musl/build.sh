@@ -37,34 +37,7 @@ if [ ! -f "$SRC/configure" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 2. OSv deviation: neuter PostgreSQL's refusal to run as root.
-#
-#    OSv runs the unikernel application as uid 0 (there is no unprivileged user
-#    to drop to), so check_root() rejects a perfectly valid OSv environment.  We
-#    disable exactly that check and nothing else.  The edit is idempotent
-#    (skipped if already applied).  The data directory's mode check needs no
-#    patch: seed_copy creates /data's directories with mode 0700.
-# ---------------------------------------------------------------------------
-python3 - "$SRC" <<'PY'
-import sys, io
-src = sys.argv[1]
-
-# 2a. check_root() in main.c -- allow uid 0.
-p = src + "/src/backend/main/main.c"
-s = io.open(p).read()
-needle = '\tif (geteuid() == 0)\n\t{\n\t\twrite_stderr("\\"root\\" execution'
-repl   = '\t/* OSv: unikernel app runs as uid 0; no unprivileged user. */\n\tif (0 && geteuid() == 0)\n\t{\n\t\twrite_stderr("\\"root\\" execution'
-if repl not in s:
-    assert s.count(needle) == 1, ("main.c check_root: matches=%d" % s.count(needle))
-    io.open(p, "w").write(s.replace(needle, repl))
-    print("patched main.c check_root")
-else:
-    print("main.c check_root already patched")
-
-PY
-
-# ---------------------------------------------------------------------------
-# 3. Configure + build with musl-gcc as a PIE.
+# 2. Configure + build with musl-gcc as a PIE.
 #
 #    OSv deviations in the build flags:
 #      CC=musl-gcc            -- OSv's libc is musl; build against it.
@@ -108,13 +81,13 @@ fi
 echo "== built: $(file "$PREFIX/bin/postgres" | cut -d: -f2-) =="
 
 # ---------------------------------------------------------------------------
-# 4. Build the seed_copy boot helper (rofs -> ramfs cluster copy).
+# 3. Build the seed_copy boot helper (rofs -> ramfs cluster copy).
 # ---------------------------------------------------------------------------
 echo "== building seed_copy =="
 "$CC" -O2 -fPIC -pie -o "$HERE/seed_copy" "$HERE/seed_copy.c"
 
 # ---------------------------------------------------------------------------
-# 5. Initialize a small demo cluster (runs natively in the build container).
+# 4. Initialize a small demo cluster (runs natively in the build container).
 #
 #    OSv deviations baked into the cluster:
 #      initdb --locale=C      -- musl has only the C locale.
@@ -131,10 +104,10 @@ echo "== building seed_copy =="
 #      listen_addresses = '*' + pg_hba trust  -- so the demo is reachable over
 #                                the guest's forwarded TCP port for `psql -h`.
 #
-#    initdb/postgres refuse to run as root (a build-container concern, not an
-#    OSv one -- on OSv the neuter in step 2 handles uid 0).  If we are root,
-#    create/reuse an unprivileged 'pgbuild' user and run the cluster init as
-#    that user, owning $SEED.
+#    initdb and postgres refuse to run as root.  On OSv, module.py starts the
+#    postmaster with --uid, so it does not run as uid 0 there.  Here, if we are
+#    root, create/reuse an unprivileged 'pgbuild' user and run the cluster init
+#    as that user, owning $SEED.
 # ---------------------------------------------------------------------------
 echo "== initdb demo cluster =="
 rm -rf "$SEED"
@@ -197,7 +170,7 @@ $PGRUN "$PREFIX/bin/pg_ctl" -D "$SEED" -w stop >/tmp/pg-seed-stop.log 2>&1
 find "$SEED" -type d -empty -exec touch {}/.keep \;
 
 # ---------------------------------------------------------------------------
-# 6. Emit usr.manifest -- maps the build output into the OSv image.
+# 5. Emit usr.manifest -- maps the build output into the OSv image.
 #    All paths are relative to this module dir ($${MODULE_DIR}); no absolute
 #    build-machine paths.  /data is an empty mount point the boot command
 #    mounts a ramfs over and seed_copy fills from /data-seed.

@@ -87,8 +87,9 @@ do_boot() {
   [ -f "$PRISTINE" ] || { echo "no pristine pool; run 'seed' first (see README)"; exit 1; }
   cp "$PRISTINE" "$POOL"
   local serve="/zpool.so import -f -N pgdata ; /zfs.so set sync=disabled pgdata ; /zfs.so mount pgdata ; $PGBIN/postgres -D /data"
+  # --uid=70: the postmaster refuses to run as root (see module.py).
   sudo -b python3 "$SNAPPY" boot --socket "$SOCK" --fclog "$FCLOG" \
-    --append="--rootfs=zfs $serve" --vcpus "${VCPUS:-8}" --mem "${GMEM:-4096}" \
+    --append="--rootfs=zfs --uid=70 $serve" --vcpus "${VCPUS:-8}" --mem "${GMEM:-4096}" \
     --members "$POOL" --net --kernel "$KERNEL" --rootfs "$USRRAW" >/dev/null 2>&1
   echo -n "waiting for PG ready"
   for i in $(seq 1 240); do

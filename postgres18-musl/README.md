@@ -2,7 +2,9 @@
 
 Stock **PostgreSQL 18** (branch `REL_18_STABLE`) built from source with the
 **musl** C toolchain as an OSv position-independent executable, booting on OSv
-and serving SQL over TCP.
+and serving SQL over TCP.  The PostgreSQL sources are not edited: the build
+changes only flags and configuration (see
+[What is not stock](#what-is-not-stock)).
 
 This is a demo: it boots a small baked cluster and answers `psql` queries over
 the guest's forwarded port. It is deliberately single-backend-safe (see
@@ -16,7 +18,9 @@ the guest's forwarded port. It is deliberately single-backend-safe (see
    image manifest.
 2. At boot, `module.py` mounts a writable ramfs over `/data`, copies the
    read-only baked cluster from `/data-seed` (on rofs) into it with the tiny
-   `seed_copy` helper, then starts `postgres -D /data`.
+   `seed_copy` helper, then starts `postgres -D /data`.  The loader option
+   `--uid=70` makes the applications see user id 70, not root, so the
+   postmaster's refusal to run as root does not trigger.
 3. PostgreSQL listens on TCP `0.0.0.0:5432` and serves queries.
 
 ## Build & run
@@ -37,12 +41,10 @@ psql -h 127.0.0.1 -p 5432 -U postgres -d demo -c 'select * from greetings;'
 ```
 
 > **OSv kernel requirement.** PostgreSQL forks a backend per connection, so this
-> demo needs the OSv fork/COW cross-address-space coherence work (`conf_fork=1`,
-> plus the DSM/POSIX-shm-registry, ramfs, net-stack, mbuf and thread-stack
-> identity-heap fixes). On an OSv tree without those, the postmaster boots but a
-> forked backend hits `could not open shared memory segment` (DSM ENOENT) and no
-> query is served. Those fixes are a separate OSv kernel effort (fork-arena /
-> PR #1455 line of work); this app is the userspace half of the demo.
+> demo needs OSv's fork() support, built with `conf_fork=1`: the open series
+> that starts with cloudius-systems/osv#1455.  It also needs the loader's
+> `--uid` option, which is on OSv master.  Without `--uid` the postmaster exits
+> at once with `"root" execution of the PostgreSQL server is not permitted.`
 
 Expected output:
 
@@ -211,36 +213,42 @@ if a production clone fleet ever needs them.)
 > `qemu-img convert -O raw usr.img usr.raw` (`fc-snapshot.sh setup` does this).
 > Skipping it makes the ZFS root import fail (`spa_import_rootpool ... failed: 5`).
 
-## OSv deviations from stock PostgreSQL
+## What is not stock
 
-Every deviation below is an **OSv-workaround**, not an improvement to
-PostgreSQL. Each exists only because a current OSv capability gap forces it,
-and each is tracked to be **erased** as those gaps close. Nothing here changes
+The PostgreSQL sources are built as fetched, with no edits.  What differs from a
+stock PostgreSQL installation is listed here.  Nothing here changes
 PostgreSQL's on-disk format or SQL behavior.
 
-**Build flags** (`build.sh`, step 3):
+**Build flags** (`build.sh`, step 2):
 
-| Deviation | Why | Erase when |
-|---|---|---|
-| `CC=musl-gcc` | OSv's libc is musl | n/a (intrinsic to the musl target) |
-| `--without-icu/zlib/readline/lz4/zstd/libxml` | those libs are not baked into the demo image | those libs are packaged for OSv |
-| `-DWAIT_USE_SELF_PIPE` | OSv's epoll/signalfd latch path is incomplete; use PostgreSQL's portable self-pipe latch | OSv latch path is complete |
-| `LDFLAGS_EX=-pie` | OSv runs applications as PIEs | n/a (intrinsic to OSv) |
+| Deviation | Why |
+|---|---|
+| `CC=musl-gcc` | OSv's libc is musl |
+| `LDFLAGS_EX=-pie` | OSv runs applications as PIEs |
+| `-DWAIT_USE_SELF_PIPE` | PostgreSQL's portable self-pipe latch, instead of the epoll and signalfd latch |
+| `--without-icu/zlib/readline/lz4/zstd/libxml` | those libs are not baked into the demo image |
+| `-mno-outline-atomics` (aarch64) | libgcc's outline atomics need glibc's `__getauxval`, which musl lacks |
 
-**Source neuter** (`build.sh`, step 2 -- one one-line `if (0 && ...)` guard):
+**Cluster** (`build.sh`, step 4, baked into `postgresql.conf`/`pg_hba.conf`):
 
-| Deviation | Why | Erase when |
-|---|---|---|
-| `check_root()` in `main.c` | OSv runs the app as uid 0; there is no unprivileged user to drop to | OSv models an unprivileged user |
+| Deviation | Why |
+|---|---|
+| `initdb` runs on the build host, not in the guest | `initdb` starts `postgres` through `popen()` and `system()`, which OSv does not implement |
+| `initdb --locale=C` | musl provides only the C locale |
+| `io_method = sync` | the demo default; `-c io_method=worker` works too |
+| `unix_socket_directories = ''` | OSv has no AF_UNIX |
+| `listen_addresses = '*'` + `pg_hba trust` | demo reachability over the forwarded TCP port |
 
-**Cluster config** (`build.sh`, step 5, baked into `postgresql.conf`/`pg_hba.conf`):
+**Boot** (`module.py`):
 
-| Deviation | Why | Erase when |
-|---|---|---|
-| `initdb --locale=C` | musl provides only the C locale | musl locale support lands |
-| `io_method = sync` | OSv's async-I/O (io_uring/worker) path is incomplete | OSv AIO path is complete |
-| `unix_socket_directories = ''` | OSv has no AF_UNIX | OSv AF_UNIX support lands |
-| `listen_addresses = '*'` + `pg_hba trust` | demo reachability over the forwarded TCP port | it's a demo (ephemeral ramfs cluster) |
+| Deviation | Why |
+|---|---|
+| `--uid=70` | the postmaster refuses to run as uid 0, and OSv runs applications as root unless told otherwise |
+| `seed_copy` copies the baked cluster into a ramfs `/data`, creating each directory 0700 | the image's copy is read-only, OSv's image has no `cp -a`, and the postmaster refuses a data directory with group or other permission bits |
+
+The data directory's ownership check passes because OSv reports a file stored
+with owner 0, which is every file OSv creates, as owned by the `--uid` user.
+With `--uid`, applications still have the superuser's access to files.
 
 ## Status
 
